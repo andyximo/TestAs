@@ -62,15 +62,15 @@ def load_page_text() -> str:
 
 def find_seats(text: str):
     """Вернуть (число мест или None, фрагмент текста рядом с датой или None)."""
+    # На странице: дата, на следующей строке число свободных мест
     for dp in DATE_PATTERNS:
         m = re.search(dp, text, re.IGNORECASE)
         if not m:
             continue
         snippet = text[m.start(): m.start() + 250]
-        for sp in SEAT_PATTERNS:
-            sm = re.search(sp, snippet, re.IGNORECASE)
-            if sm:
-                return int(sm.group(1)), snippet
+        sm = re.match(r"\s*(\d+)\b", text[m.end():])
+        if sm:
+            return int(sm.group(1)), snippet
         return None, snippet
     return None, None
 
@@ -92,16 +92,24 @@ def main() -> None:
             )
         return
 
-    last = STATE_FILE.read_text().strip() if STATE_FILE.exists() else "none"
+    if seats is None:
+        return  # не смогли определить число мест: состояние не трогаем
 
-    if seats is not None and 0 < seats <= NOTIFY_WHEN:
-        if last != str(seats):
-            send_telegram(
-                f"⚠️ TestAS, центр 1349, 25.02.2027: осталось мест {seats}!\n{PAGE_URL}"
+    last_raw = STATE_FILE.read_text().strip() if STATE_FILE.exists() else ""
+    last = int(last_raw) if last_raw.isdigit() else None
+
+    # Первое число запоминаем без уведомления; потом пишем при каждом уменьшении
+    if last is not None and seats < last:
+        if seats == 0:
+            msg = f"❌ TestAS, центр 1349, 25.02.2027: мест больше нет (было {last})."
+        else:
+            msg = (
+                f"⚠️ TestAS, центр 1349, 25.02.2027: мест стало меньше: "
+                f"было {last}, осталось {seats}.\n{PAGE_URL}"
             )
-        STATE_FILE.write_text(str(seats))
-    else:
-        STATE_FILE.write_text("none")
+        send_telegram(msg)
+
+    STATE_FILE.write_text(str(seats))
 
 
 if __name__ == "__main__":
