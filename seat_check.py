@@ -44,9 +44,16 @@ SEAT_PATTERNS = [
 
 
 def send_telegram(text: str) -> None:
+    """Отправить сообщение всем из CHAT_ID (можно несколько через запятую)."""
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
-    r = requests.post(url, data={"chat_id": CHAT_ID, "text": text[:4000]}, timeout=15)
-    r.raise_for_status()
+    for chat_id in [c.strip() for c in CHAT_ID.split(",") if c.strip()]:
+        try:
+            r = requests.post(
+                url, data={"chat_id": chat_id, "text": text[:4000]}, timeout=15
+            )
+            r.raise_for_status()
+        except Exception as e:  # один недоступный получатель не мешает остальным
+            print(f"Не удалось отправить в чат {chat_id}: {e}")
 
 
 def load_page_text() -> str:
